@@ -131,6 +131,19 @@ psrs/
 
 ---
 
+## 🔐 Staff Page & Live Inventory
+
+Staff add products at `/admin`. Once signed in, they can also change stock on `/inventory`. The backend is in this repository: `api/` and `server/` run as one Vercel Function and store products and photos in Postgres.
+
+**On your PC:** `npm run dev` needs no setup. Sign in at `http://localhost:5173/admin` with `local-password`. Test data is kept in `dev-db.local`; delete that folder to start again.
+
+**On Vercel:**
+1. In the project's **Storage** tab, create a **Neon** Postgres database and connect it to the project. This sets `DATABASE_URL`.
+2. In **Settings → Environment Variables**, add `ADMIN_PASSWORD` with at least 12 characters.
+3. Redeploy. The first request creates the tables and loads the products from `src/data/inventory.ts`.
+
+---
+
 ## 💻 Local Setup and Installation
 
 Follow these steps to run the project locally on your machine:

@@ -11,7 +11,7 @@ export interface InventoryItem {
   material: string;
   dimensions: string;
   weight: string; // e.g. "0.85 kg"
-  costPrice: number;
+  costPrice?: number; // only sent to signed-in staff
   sellingPrice: number;
   currency: string;
   currentStock: number;

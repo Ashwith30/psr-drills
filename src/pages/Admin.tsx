@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle, ImagePlus, Lock, LogOut, PackagePlus, X } from 'lucide-react';
 import type { InventoryItem } from '@/data/inventory';
-import { AuthError, createProduct, fetchLiveInventory } from '@/lib/adminApi';
+import { AuthError, checkPassword, createProduct, forgetPassword, isSignedIn } from '@/lib/inventoryApi';
 import { resizeImage } from '@/lib/resizeImage';
 
 const CATEGORIES = [
@@ -14,7 +14,6 @@ const WAREHOUSES = [
   'Main Warehouse A', 'Small Parts Sump B', 'Bearing Drawer C', 'Logistics Locker D',
 ];
 const MAX_PHOTOS = 4;
-const PASSWORD_KEY = 'psr_admin_password';
 
 const EMPTY_FORM = {
   name: '', sku: '', productCode: '', category: CATEGORIES[0], subCategory: '',
@@ -26,6 +25,12 @@ type FormState = typeof EMPTY_FORM;
 
 const inputClass =
   'w-full px-4 py-3 border border-brand-bordergray rounded-xl bg-white font-sans text-sm text-brand-charcoal focus:outline-none focus:border-brand-red focus:ring-1 focus:ring-brand-red';
+
+function messageFor(err: unknown): string {
+  // fetch() throws a TypeError when it can't reach the server at all.
+  if (err instanceof TypeError) return 'The server could not be reached. Nothing you typed was lost, so please try again.';
+  return err instanceof Error ? err.message : 'Something went wrong. Please try again.';
+}
 
 function toItem(form: FormState, images: string[]): InventoryItem {
   const sku = form.sku.trim().toUpperCase();
@@ -81,7 +86,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export default function Admin() {
-  const [password, setPassword] = useState(() => sessionStorage.getItem(PASSWORD_KEY) ?? '');
+  const [signedIn, setSignedIn] = useState(isSignedIn);
   const [passwordInput, setPasswordInput] = useState('');
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [images, setImages] = useState<string[]>([]);
@@ -98,17 +103,25 @@ export default function Admin() {
     return () => tag.remove();
   }, []);
 
-  const signIn = (e: FormEvent) => {
+  const signIn = async (e: FormEvent) => {
     e.preventDefault();
-    sessionStorage.setItem(PASSWORD_KEY, passwordInput);
-    setPassword(passwordInput);
-    setPasswordInput('');
+    if (saving) return;
     setError('');
+    setSaving(true);
+    try {
+      await checkPassword(passwordInput);
+      setSignedIn(true);
+      setPasswordInput('');
+    } catch (err) {
+      setError(messageFor(err));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const signOut = () => {
-    sessionStorage.removeItem(PASSWORD_KEY);
-    setPassword('');
+    forgetPassword();
+    setSignedIn(false);
   };
 
   const text = (key: keyof FormState) => ({
@@ -143,33 +156,17 @@ export default function Admin() {
     }
 
     const item = toItem(form, images);
-    const inList = (list: InventoryItem[]) =>
-      list.some((other) => other.sku.toUpperCase() === item.sku);
 
     setSaving(true);
     try {
-      if (inList(await fetchLiveInventory())) {
-        throw new Error(`SKU ${item.sku} is already in the inventory. Please use a different SKU.`);
-      }
-      await createProduct(item, password);
-      // Only report success once the live inventory really lists the product.
-      const listed = await fetchLiveInventory().then(inList, () => false);
-      if (!listed) {
-        throw new Error(
-          `The server accepted ${item.sku}, but it is not showing in the inventory yet. Check the inventory page before adding it again.`
-        );
-      }
+      await createProduct(item);
       setSaved(item);
       setForm(EMPTY_FORM);
       setImages([]);
       window.scrollTo(0, 0);
     } catch (err) {
       if (err instanceof AuthError) signOut();
-      setError(
-        err instanceof TypeError
-          ? 'The inventory server could not be reached. Nothing you typed was lost, so please try again.'
-          : err instanceof Error ? err.message : 'The product was not saved.'
-      );
+      setError(messageFor(err));
     } finally {
       setSaving(false);
     }
@@ -181,7 +178,7 @@ export default function Admin() {
     </p>
   );
 
-  if (!password) {
+  if (!signedIn) {
     return (
       <div className="pt-40 pb-24 px-6 bg-white">
         <form onSubmit={signIn} className="max-w-sm mx-auto p-8 border border-brand-bordergray rounded-2xl space-y-5">
@@ -199,9 +196,8 @@ export default function Admin() {
             />
           </Field>
           <button type="submit" className="w-full py-3 rounded-xl bg-brand-red hover:bg-brand-crimson text-white font-heading text-sm font-bold transition-colors">
-            Sign in
+            {saving ? 'Checking…' : 'Sign in'}
           </button>
-          <p className="font-sans text-xs text-brand-graphite">Your password is checked when you save a product.</p>
         </form>
       </div>
     );
