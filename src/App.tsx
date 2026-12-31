@@ -10,6 +10,7 @@ import Quote from '@/pages/Quote';
 import About from '@/pages/About';
 import Contact from '@/pages/Contact';
 import Inventory from '@/pages/Inventory';
+import Admin from '@/pages/Admin';
 
 // Scroll to top helper on route change
 function ScrollToTop() {
@@ -167,6 +168,7 @@ function AppContent() {
             <Route path="/products/:category/:slug" element={<ProductDetail />} />
             <Route path="/spare-parts" element={<Navigate to="/products" replace />} />
             <Route path="/inventory" element={<Inventory />} />
+            <Route path="/admin" element={<Admin />} />
             <Route path="/comparison" element={<Navigate to="/products" replace />} />
             <Route path="/quote" element={<Quote />} />
             <Route path="/about" element={<About />} />
