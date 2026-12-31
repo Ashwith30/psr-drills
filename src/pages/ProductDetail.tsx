@@ -2,6 +2,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { PRODUCTS, BASE_PRODUCTS, convertInventoryToProduct } from '@/data/products';
 import type { Product } from '@/data/products';
 import { useQuote } from '@/context/QuoteContext';
+import { fetchLiveInventory } from '@/lib/inventoryApi';
 import HotspotExplorer from '@/components/ui/HotspotExplorer';
 import { ArrowLeft, Download, FileText, HelpCircle, CheckCircle } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -22,18 +23,11 @@ export default function ProductDetail() {
 
   useEffect(() => {
     const fetchDynamicProducts = async () => {
-      const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-      const apiUrl = isLocal 
-        ? 'http://localhost:3000/api/inventory' 
-        : 'https://psrs-admin-dhanush-git-uis-projects.vercel.app/api/inventory';
-
       try {
-        const response = await fetch(apiUrl);
-        if (!response.ok) throw new Error('API failed');
-        const data = await response.json();
-        if (data && data.length > 0) {
+        const data = await fetchLiveInventory();
+        if (data.length > 0) {
           const mappedInventory = data
-            .filter((item: any) => item.sku !== 'PRM-AT-70L4R')
+            .filter((item) => item.sku !== 'PRM-AT-70L4R')
             .map(convertInventoryToProduct);
           
           setProductsList([

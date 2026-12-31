@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { INVENTORY, SEARCH_SYNONYMS } from '@/data/inventory';
 import type { InventoryItem } from '@/data/inventory';
 import { useQuote } from '@/context/QuoteContext';
+import { adjustStock, fetchLiveInventory, isSignedIn } from '@/lib/inventoryApi';
 import type { Product } from '@/data/products';
 import { 
   Search, SlidersHorizontal, Package, Check, Info, ShieldAlert,
@@ -20,16 +21,9 @@ export default function Inventory() {
 
   useEffect(() => {
     const fetchInventory = async () => {
-      const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-      const apiUrl = isLocal 
-        ? 'http://localhost:3000/api/inventory' 
-        : 'https://psrs-admin-dhanush-git-uis-projects.vercel.app/api/inventory';
-
       try {
-        const response = await fetch(apiUrl);
-        if (!response.ok) throw new Error('API request failed');
-        const data = await response.json();
-        if (data && data.length > 0) {
+        const data = await fetchLiveInventory();
+        if (data.length > 0) {
           setInventoryList(data);
         }
       } catch (err) {
@@ -41,6 +35,7 @@ export default function Inventory() {
   
   // Stock adjustments
   const [stockAmount, setStockAmount] = useState<number>(1);
+  const [staff] = useState(isSignedIn);
   const [stockActionError, setStockActionError] = useState<string>('');
 
   const categories = ['all', 'Rotation Motors', 'Crankcase', 'Piston Assembly', 'Valves', 'Bearings & Seals', 'Fasteners', 'Air System'];
@@ -90,41 +85,8 @@ export default function Inventory() {
       return;
     }
 
-    const item = inventoryList.find((i) => i.sku === sku);
-    if (!item) return;
-
-    const newQty = direction === 'in' 
-      ? item.currentStock + stockAmount 
-      : item.currentStock - stockAmount;
-
-    if (newQty < 0) {
-      setStockActionError('Negative stock is not permitted');
-      return;
-    }
-
-    const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    const apiUrl = isLocal 
-      ? 'http://localhost:3000/api/products/adjust-stock' 
-      : 'https://psrs-admin-dhanush-git-uis-projects.vercel.app/api/products/adjust-stock';
-
     try {
-      const response = await fetch(apiUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          sku,
-          action: direction === 'in' ? 'INBOUND' : 'OUTBOUND',
-          quantity: stockAmount,
-          reason: `Stock adjustment from main portal client: ${direction === 'in' ? 'Inbound' : 'Outbound'}`
-        })
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to adjust stock in database');
-      }
+      const newQty = await adjustStock(sku, direction, stockAmount);
 
       setInventoryList((prev) => 
         prev.map((item) => {
@@ -364,7 +326,8 @@ export default function Inventory() {
                       />
                     </div>
 
-                    {/* Stock Adjustment Controls */}
+                    {/* Stock Adjustment Controls, for signed-in staff */}
+                    {staff && (
                     <div className="p-4 rounded-xl bg-brand-softwhite border border-brand-bordergray space-y-4">
                       <h4 className="font-heading text-[10px] font-bold uppercase tracking-wider text-brand-charcoal flex items-center gap-1.5">
                         <Package size={14} className="text-brand-red" />
@@ -399,6 +362,7 @@ export default function Inventory() {
                         </p>
                       )}
                     </div>
+                    )}
 
                     {/* Specifications Details */}
                     <div className="space-y-2 border-t border-brand-lightgray pt-4 font-sans text-xs">
@@ -422,10 +386,12 @@ export default function Inventory() {
                         <span className="text-brand-graphite font-medium">Unit Net Weight</span>
                         <span className="font-semibold">{selectedItem.weight}</span>
                       </div>
+                      {staff && selectedItem.costPrice !== undefined && (
                       <div className="flex justify-between py-1 border-b border-brand-lightgray/50">
                         <span className="text-brand-graphite font-medium">Internal Cost Base</span>
                         <span className="font-mono font-semibold">{selectedItem.currency} {selectedItem.costPrice.toFixed(2)}</span>
                       </div>
+                      )}
                       <div className="flex justify-between py-1 border-b border-brand-lightgray/50 text-brand-red">
                         <span className="font-bold">List Price (Retail)</span>
                         <span className="font-mono font-bold">{selectedItem.currency} {selectedItem.sellingPrice.toFixed(2)}</span>
